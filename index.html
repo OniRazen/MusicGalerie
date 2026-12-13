@@ -1,0 +1,1007 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Plattensammlung</title>
+<meta name="description" content="Schallplatten- und CD-Sammlung im Browser dokumentieren.">
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#f4f5f7">
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#121417">
+<link rel="manifest" href="manifest.json">
+<script>
+(function () {
+  try {
+    var t = localStorage.getItem('ps_theme');
+    if (t !== 'hell' && t !== 'dunkel') t = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dunkel' : 'hell';
+    document.documentElement.dataset.theme = t;
+  } catch (e) { document.documentElement.dataset.theme = 'hell'; }
+})();
+</script>
+<style>
+/* ===== Design-Tokens ===== */
+:root{
+  --bg:#f4f5f7; --surface:#ffffff; --surface-2:#e9ecf0;
+  --text:#1b1e22; --muted:#68717b; --border:#dcdfe4;
+  --accent:#3b6ef0; --accent-soft:rgba(59,110,240,.10); --accent-text:#ffffff;
+  --danger:#d64545;
+  --shadow:0 1px 3px rgba(20,24,30,.08),0 6px 20px rgba(20,24,30,.07);
+  --radius:14px;
+  --safe-b:env(safe-area-inset-bottom,0px);
+}
+[data-theme="dunkel"]{
+  --bg:#121417; --surface:#1c1f24; --surface-2:#282d34;
+  --text:#edeff2; --muted:#99a2ac; --border:#343a44;
+  --accent:#6f97ff; --accent-soft:rgba(111,151,255,.16); --accent-text:#0d1220;
+  --danger:#ff7070;
+  --shadow:0 1px 3px rgba(0,0,0,.45),0 6px 20px rgba(0,0,0,.35);
+}
+/* ===== Basis ===== */
+*{box-sizing:border-box;margin:0;padding:0}
+html{-webkit-text-size-adjust:100%}
+body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+  background:var(--bg);color:var(--text);line-height:1.45;min-height:100vh;min-height:100dvh}
+button,a,input{font:inherit;color:inherit}
+button{cursor:pointer;background:none;border:none;-webkit-tap-highlight-color:transparent}
+a{text-decoration:none}
+img{display:block}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+#app{min-height:100vh;min-height:100dvh;display:flex;flex-direction:column}
+/* ===== Buttons ===== */
+.btn{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:52px;
+  border-radius:var(--radius);padding:0 18px;font-size:1.02rem;font-weight:600;transition:transform .08s ease}
+.btn:active{transform:scale(.98)}
+.btn.primary{background:var(--accent);color:var(--accent-text)}
+.btn.ghost{background:var(--surface-2)}
+.btn.danger{background:transparent;color:var(--danger);box-shadow:inset 0 0 0 1.5px var(--danger)}
+.icon-btn{width:48px;height:48px;border-radius:12px;background:var(--surface-2);display:grid;place-items:center;
+  font-size:1.3rem;line-height:1;flex-shrink:0;transition:transform .08s ease}
+.icon-btn:active{transform:scale(.94)}
+/* ===== Kopfzeile ===== */
+.topbar{position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:8px;
+  background:var(--surface);border-bottom:1px solid var(--border);
+  padding:10px 12px;padding-top:calc(10px + env(safe-area-inset-top,0px))}
+.topbar h1{flex:1;font-size:1.2rem;font-weight:700;white-space:nowrap;overflow:hidden;
+  text-overflow:ellipsis;-webkit-user-select:none;user-select:none}
+.t-actions{display:flex;gap:8px}
+/* ===== Suchleiste & Filter ===== */
+.toolbar{display:flex;flex-direction:column;gap:10px;padding:14px 14px 4px}
+.searchwrap{position:relative}
+.searchwrap .mag{position:absolute;left:15px;top:50%;transform:translateY(-50%);
+  color:var(--muted);pointer-events:none;display:grid;place-items:center}
+.searchwrap input{width:100%;height:48px;border-radius:12px;border:1px solid var(--border);
+  background:var(--surface);padding:0 44px 0 44px;font-size:1rem}
+.searchwrap input:focus{border-color:var(--accent);outline:none}
+input[type="search"]::-webkit-search-cancel-button{display:none}
+.searchwrap .clr{position:absolute;right:6px;top:50%;transform:translateY(-50%);
+  width:38px;height:38px;border-radius:50%;background:var(--surface-2);
+  font-size:.95rem;display:none;place-items:center}
+.searchwrap.has-value .clr{display:grid}
+.chips{display:flex;gap:8px}
+.chip{flex:1;min-height:46px;border-radius:999px;border:1px solid var(--border);
+  background:var(--surface);font-weight:600;font-size:.95rem;color:var(--muted);
+  -webkit-user-select:none;user-select:none;transition:transform .08s ease}
+.chip:active{transform:scale(.97)}
+.chip[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:var(--accent-text)}
+.count{padding:6px 16px 0;font-size:.85rem;color:var(--muted)}
+/* ===== Karussell (Übersicht: je eine Karte pro Interpret) ===== */
+.karo{display:flex;gap:14px;overflow-x:auto;overscroll-behavior-x:contain;
+  scroll-snap-type:x mandatory;-webkit-overflow-scrolling:touch;
+  padding:12px 0 calc(24px + var(--safe-b));flex:1;align-items:flex-start;
+  scrollbar-width:none}
+.karo::-webkit-scrollbar{display:none}
+.karo-a{flex:0 0 auto;width:min(78vw,420px);scroll-snap-align:center;scroll-snap-stop:always;
+  display:block;background:var(--surface);border-radius:var(--radius);
+  box-shadow:var(--shadow);overflow:hidden;transition:transform .08s ease}
+.karo-a:active{transform:scale(.98)}
+.kcover{position:relative;display:grid;place-items:center;aspect-ratio:1/1;
+  background:var(--surface-2);color:var(--muted);overflow:hidden}
+.kcover img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.mono{font-size:clamp(3.2rem,16vw,6rem);font-weight:700;opacity:.5}
+.kname{display:block;padding:12px 14px 0;font-weight:700;font-size:1.12rem;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.kmeta{display:block;padding:3px 14px 0;color:var(--muted);font-size:.92rem}
+.kbadges{display:flex;gap:6px;padding:9px 14px 14px}
+.kbadges .badge{margin-top:0}
+.badge{display:inline-block;margin-top:0;font-size:.66rem;font-weight:700;
+  letter-spacing:.07em;text-transform:uppercase;padding:3px 9px;border-radius:999px}
+.badge.vinyl{background:var(--surface-2);color:var(--text);box-shadow:inset 0 0 0 1px var(--border)}
+.badge.cd{background:var(--accent-soft);color:var(--accent)}
+/* ===== Interpret-Ansicht (Alben eines Interpreten) ===== */
+.albliste{display:flex;flex-direction:column;gap:10px;flex:1;
+  padding:12px 14px calc(28px + var(--safe-b));align-content:start}
+.albrow{display:flex;align-items:center;gap:12px;width:100%;min-height:72px;
+  text-align:left;background:var(--surface);border-radius:var(--radius);
+  box-shadow:var(--shadow);padding:10px 12px;transition:transform .08s ease}
+.albrow:active{transform:scale(.985)}
+.thumb{position:relative;flex:0 0 auto;width:52px;height:52px;border-radius:10px;
+  background:var(--surface-2);color:var(--muted);display:grid;place-items:center;overflow:hidden}
+.thumb img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.mono-s{font-size:1.35rem;font-weight:700;opacity:.5}
+.albtxt{flex:1;min-width:0}
+.albtitel{display:block;font-weight:600;font-size:1rem;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* ===== Leerer Zustand ===== */
+.empty{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;
+  padding:48px 28px calc(48px + var(--safe-b));text-align:center;color:var(--muted)}
+.empty .big{opacity:.75}
+.empty p{font-size:1rem;max-width:30ch}
+.empty .btn{max-width:250px}
+/* ===== Detailansicht ===== */
+.detail{flex:1;width:100%;max-width:520px;margin:0 auto;
+  padding:18px 16px calc(28px + var(--safe-b));display:flex;flex-direction:column;gap:18px}
+.cover-hero{position:relative;display:grid;place-items:center;aspect-ratio:1/1;width:100%;
+  border-radius:var(--radius);background:var(--surface-2);box-shadow:var(--shadow);
+  overflow:hidden;color:var(--muted)}
+.cover-hero img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.detail h2{font-size:1.5rem;line-height:1.2}
+.detail .sub{color:var(--muted);font-size:1.05rem;margin-top:3px}
+.meta-row{display:flex;align-items:center;gap:10px;color:var(--muted);font-size:.88rem;flex-wrap:wrap}
+.actions{display:flex;gap:10px;margin-top:4px}
+.actions .btn{width:auto;flex:1}
+/* ===== Formular ===== */
+.form{flex:1;width:100%;max-width:520px;margin:0 auto;
+  padding:18px 16px calc(28px + var(--safe-b));display:flex;flex-direction:column;gap:20px}
+.field label{display:block;font-weight:600;font-size:.92rem;margin-bottom:7px}
+.req{color:var(--danger)}
+.field input[type="text"]{width:100%;height:52px;border-radius:12px;border:1px solid var(--border);
+  background:var(--surface);padding:0 14px;font-size:1.05rem}
+.field input[type="text"]:focus{border-color:var(--accent);outline:none}
+.format-pick{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.fmt{min-height:76px;border-radius:var(--radius);border:2px solid var(--border);background:var(--surface);
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;font-weight:600;
+  -webkit-user-select:none;user-select:none;transition:transform .08s ease}
+.fmt:active{transform:scale(.98)}
+.fmt[aria-checked="true"]{border-color:var(--accent);background:var(--accent-soft)}
+.form-actions{display:flex;flex-direction:column;gap:10px;margin-top:6px}
+/* ===== Cover im Formular ===== */
+.deck-box{display:flex;gap:14px;align-items:center}
+.deck-vor{position:relative;flex:0 0 auto;width:92px;height:92px;border-radius:12px;
+  background:var(--surface-2);color:var(--muted);display:grid;place-items:center;overflow:hidden}
+.deck-vor img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.deck-rechts{flex:1;min-width:0;display:flex;flex-direction:column;gap:10px}
+.deck-handlungen{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.deck-handlungen .btn{min-height:48px;font-size:.95rem;padding:0 8px}
+.deck-suche{border:1px solid var(--border);border-radius:12px;overflow:auto;background:var(--surface);max-height:300px}
+.deck-suche-head{position:sticky;top:0;display:flex;align-items:center;gap:8px;padding:8px 10px;
+  background:var(--surface);border-bottom:1px solid var(--border);font-size:.9rem;font-weight:600}
+.deck-suche-head .t{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.deck-x{width:36px;height:36px;border-radius:50%;background:var(--surface-2);display:grid;place-items:center;flex-shrink:0}
+.deck-status{padding:16px 14px;color:var(--muted);font-size:.95rem;text-align:center;line-height:1.6}
+.deck-nach{padding:0 10px 10px}
+.deck-treffer{display:flex;align-items:center;gap:12px;width:100%;padding:8px 12px;
+  border-bottom:1px solid var(--border);text-align:left}
+.deck-treffer:last-child{border-bottom:none}
+.deck-treffer img{width:44px;height:44px;border-radius:6px;object-fit:cover;background:var(--surface-2);flex-shrink:0}
+.dtxt{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.tt{font-weight:600;font-size:.95rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ta{font-size:.82rem;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* ===== Spinner ===== */
+.spinner{display:inline-block;width:16px;height:16px;border-radius:50%;
+  border:2px solid var(--muted);border-top-color:transparent;
+  animation:drehen .9s linear infinite;vertical-align:-3px}
+@keyframes drehen{to{transform:rotate(360deg)}}
+/* ===== Sonstiges ===== */
+.errorbox{margin:16px;padding:16px;border-radius:12px;background:rgba(214,69,69,.12);
+  color:var(--danger);font-size:.95rem;line-height:1.5}
+.btn,.icon-btn{-webkit-user-select:none;user-select:none}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script>
+'use strict';
+/* ================= Hilfsfunktionen ================= */
+const $ = s => document.querySelector(s);
+const esc = s => String(s === null || s === undefined ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const uid = () => (window.crypto && typeof crypto.randomUUID === 'function')
+  ? crypto.randomUUID()
+  : 'id-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10);
+function fmtDatum(ts) {
+  try { return new Intl.DateTimeFormat('de-DE', { dateStyle: 'medium' }).format(new Date(ts)); }
+  catch (e) { return ''; }
+}
+const fmtAnzahl = n => n === 1 ? '1 Eintrag' : n + ' Einträge';
+const fmtAlben = n => n === 1 ? '1 Album' : n + ' Alben';
+
+const FORMATE = { vinyl: { label: 'Vinyl' }, cd: { label: 'CD' } };
+const formatLabel = f => FORMATE[f] ? FORMATE[f].label : 'Vinyl';
+const formatCls = f => f === 'cd' ? 'cd' : 'vinyl';
+
+/* Kleine Scheibensymbole als SVG (keine externen Dateien nötig) */
+function discSvg(kind, px) {
+  px = px || 40;
+  const o = 'aria-hidden="true" width="' + px + '" height="' + px + '" viewBox="0 0 48 48"';
+  if (kind === 'vinyl')
+    return '<svg ' + o + '><circle cx="24" cy="24" r="22" fill="#26282e"/><circle cx="24" cy="24" r="16" fill="none" stroke="rgba(255,255,255,.14)" stroke-width="1"/><circle cx="24" cy="24" r="11" fill="none" stroke="rgba(255,255,255,.10)" stroke-width="1"/><circle cx="24" cy="24" r="6.5" fill="#e8ebf1"/><circle cx="24" cy="24" r="1.7" fill="#26282e"/></svg>';
+  if (kind === 'cd')
+    return '<svg ' + o + '><circle cx="24" cy="24" r="22" fill="#d8dee9"/><path d="M7 24a17 17 0 0 1 34 0" fill="none" stroke="rgba(255,255,255,.7)" stroke-width="4"/><circle cx="24" cy="24" r="7.5" fill="#f4f6fa"/><circle cx="24" cy="24" r="1.8" fill="#aab3c2"/></svg>';
+  return '<svg ' + o + '><circle cx="24" cy="24" r="20" fill="none" stroke="currentColor" stroke-width="2" opacity=".5"/><circle cx="24" cy="24" r="7" fill="none" stroke="currentColor" stroke-width="2" opacity=".5"/><circle cx="24" cy="24" r="1.8" fill="currentColor" opacity=".5"/></svg>';
+}
+const sucheIco = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M16.5 16.5 21 21"/></svg>';
+
+/* ================= iTunes-Coversuche ================= */
+function itunesJSONP(url) {
+  return new Promise((resolve, reject) => {
+    const cb = 'psCb' + Math.random().toString(36).slice(2, 8);
+    const s = document.createElement('script');
+    let erledigt = false;
+    const aufraeumen = () => {
+      if (erledigt) return;
+      erledigt = true;
+      delete window[cb];
+      s.remove();
+      clearTimeout(timer);
+    };
+    const timer = setTimeout(() => { aufraeumen(); reject(new Error('Zeitüberschreitung bei der Suche')); }, 10000);
+    window[cb] = daten => { aufraeumen(); resolve(daten); };
+    s.onerror = () => { aufraeumen(); reject(new Error('Netzwerkfehler bei der Suche')); };
+    s.src = url + '&callback=' + cb;
+    document.head.appendChild(s);
+  });
+}
+async function itunesSuche(query) {
+  const basis = 'https://itunes.apple.com/search?entity=album&country=DE&limit=12&term=' + encodeURIComponent(query);
+  let daten;
+  try {
+    const res = await fetch(basis);
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    daten = await res.json();
+  } catch (e) {
+    /* CORS o. ä. blockiert die Anfrage → JSONP-Fallback */
+    daten = await itunesJSONP(basis);
+  }
+  if (!daten || !Array.isArray(daten.results)) throw new Error('Unerwartetes Antwortformat');
+  return daten.results.filter(r => r && r.collectionName && r.artworkUrl100);
+}
+async function ladeBildAlsBlob(url) {
+  try {
+    const res = await fetch(url);
+    if (res.ok) {
+      const buf = await res.arrayBuffer();
+      if (buf.byteLength > 0) {
+        const typ = (res.headers.get('content-type') || 'image/jpeg').split(';')[0].trim() || 'image/jpeg';
+        return new Blob([buf], { type: typ });
+      }
+    }
+  } catch (e) { /* unten über Canvas versuchen */ }
+  return await new Promise((resolve, reject) => {
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => {
+      try {
+        const cv = document.createElement('canvas');
+        cv.width = img.naturalWidth;
+        cv.height = img.naturalHeight;
+        cv.getContext('2d').drawImage(img, 0, 0);
+        cv.toBlob(b => b ? resolve(b) : reject(new Error('Bildkonvertierung fehlgeschlagen')), 'image/jpeg');
+      } catch (e) {
+        reject(new Error('Bild kann nicht konvertiert werden (CORS)'));
+      }
+    };
+    img.onerror = () => reject(new Error('Bild konnte nicht geladen werden'));
+    img.src = url;
+  });
+}
+/* Foto verkleinern (max. 600 px Kante) und als JPEG-Blob speichern */
+function verarbeiteFoto(datei) {
+  const MAX = 600;
+  return new Promise((resolve, reject) => {
+    let gestartet = false;
+    const fertigmachen = blob => { if (blob) resolve(blob); else reject(new Error('Bild konnte nicht gespeichert werden')); };
+    const ausQuelle = (quelle, breite, hoehe) => {
+      const faktor = Math.min(1, MAX / Math.max(breite, hoehe));
+      const w = Math.max(1, Math.round(breite * faktor));
+      const h = Math.max(1, Math.round(hoehe * faktor));
+      const cv = document.createElement('canvas');
+      cv.width = w;
+      cv.height = h;
+      cv.getContext('2d').drawImage(quelle, 0, 0, w, h);
+      cv.toBlob(fertigmachen, 'image/jpeg', 0.85);
+    };
+    const ueberImg = () => {
+      if (gestartet) return;
+      gestartet = true;
+      const url = URL.createObjectURL(datei);
+      const img = new Image();
+      img.onload = () => { ausQuelle(img, img.naturalWidth, img.naturalHeight); URL.revokeObjectURL(url); };
+      img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('Bild konnte nicht gelesen werden')); };
+      img.src = url;
+    };
+    if (window.createImageBitmap) {
+      createImageBitmap(datei, { imageOrientation: 'from-image' })
+        .then(bm => { if (!gestartet) { gestartet = true; ausQuelle(bm, bm.width, bm.height); if (bm.close) bm.close(); } })
+        .catch(ueberImg);
+    } else {
+      ueberImg();
+    }
+  });
+}
+
+/* ================= IndexedDB ================= */
+const DB_NAME = 'plattensammlung-db';
+const DB_VERSION = 1;
+let _dbPromise = null;
+function db() {
+  if (!_dbPromise) {
+    _dbPromise = new Promise((resolve, reject) => {
+      const req = indexedDB.open(DB_NAME, DB_VERSION);
+      req.onupgradeneeded = () => {
+        const d = req.result;
+        if (!d.objectStoreNames.contains('items')) d.createObjectStore('items', { keyPath: 'id' });
+        if (!d.objectStoreNames.contains('covers')) d.createObjectStore('covers', { keyPath: 'id' });
+      };
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error || new Error('IndexedDB konnte nicht geöffnet werden'));
+    });
+    _dbPromise.catch(() => { _dbPromise = null; });
+  }
+  return _dbPromise;
+}
+function storeOp(name, mode, fn) {
+  return db().then(d => new Promise((resolve, reject) => {
+    const t = d.transaction(name, mode);
+    const r = fn(t.objectStore(name));
+    t.oncomplete = () => resolve(r ? r.result : undefined);
+    t.onerror = () => reject(t.error || new Error('Datenbanktransaktion fehlgeschlagen'));
+    t.onabort = () => reject(t.error || new Error('Datenbanktransaktion abgebrochen'));
+  }));
+}
+const itemsAll = () => storeOp('items', 'readonly', s => s.getAll());
+const itemGet = id => storeOp('items', 'readonly', s => s.get(id));
+const itemPut = v => storeOp('items', 'readwrite', s => s.put(v));
+const itemDel = id => storeOp('items', 'readwrite', s => s.delete(id));
+const coverPut = v => storeOp('covers', 'readwrite', s => s.put(v));
+const coverDel = id => storeOp('covers', 'readwrite', s => s.delete(id));
+const coverGet = id => storeOp('covers', 'readonly', s => s.get(id));
+
+/* ================= Deckbilder (Grundgerüst für Phase 2) ================= */
+const coverUrlCache = new Map();
+const coverReqCache = new Map();
+function coverUrl(id) {
+  if (!id) return Promise.resolve(null);
+  if (coverUrlCache.has(id)) return Promise.resolve(coverUrlCache.get(id));
+  if (!coverReqCache.has(id)) {
+    coverReqCache.set(id, coverGet(id).then(rec => {
+      if (rec && rec.blob) {
+        coverUrlCache.set(id, URL.createObjectURL(rec.blob));
+        return coverUrlCache.get(id);
+      }
+      return null;
+    }).catch(() => null));
+  }
+  return coverReqCache.get(id);
+}
+function hydrateCover(node, coverId) {
+  if (!coverId) return;
+  coverUrl(coverId).then(url => {
+    if (url && node.isConnected && !node.querySelector('img')) {
+      const img = document.createElement('img');
+      img.alt = '';
+      img.loading = 'lazy';
+      img.src = url;
+      node.appendChild(img);
+    }
+  });
+}
+/* Deckbilder erst laden, wenn sie (bald) sichtbar werden */
+let bildObserver = null;
+function beobachteDeckbilder() {
+  if (bildObserver) bildObserver.disconnect();
+  bildObserver = new IntersectionObserver(liste => {
+    liste.forEach(en => {
+      if (en.isIntersecting) {
+        hydrateCover(en.target, en.target.getAttribute('data-cover'));
+        bildObserver.unobserve(en.target);
+      }
+    });
+  }, { rootMargin: '200px' });
+  document.querySelectorAll('[data-cover]').forEach(n => {
+    if (n.getAttribute('data-cover') && !n.querySelector('img')) bildObserver.observe(n);
+  });
+}
+
+/* ================= Zustand & Datenzugriff ================= */
+const state = { items: [], search: '', filter: 'alle', ready: false };
+/* Deckbild-Zwischenzustände im Formular (werden erst beim Speichern dauerhaft) */
+let deckPuffer = null;   /* { coverId, blob, url, quelle } – noch nicht in IndexedDB */
+let deckSuche = null;    /* { status: laedt|treffer|leer|bild|fehler, query, treffer?, meldung? } */
+let deckEntfernen = false;
+const findeItem = id => state.items.find(i => i.id === id);
+
+async function speichereEintrag(daten) {
+  const item = daten.id ? findeItem(daten.id) : { id: uid(), createdAt: Date.now() };
+  if (!item) throw new Error('Eintrag nicht gefunden');
+  item.interpret = daten.interpret;
+  item.album = daten.album;
+  item.format = daten.format;
+  if (daten.coverId) item.coverId = daten.coverId;
+  else delete item.coverId;
+  await itemPut(item);
+  const idx = state.items.findIndex(i => i.id === item.id);
+  if (idx === -1) state.items.push(item);
+  else state.items[idx] = item;
+}
+async function loescheEintrag(id) {
+  const item = findeItem(id);
+  if (!item) return;
+  if (item.coverId) await coverDel(item.coverId).catch(() => {});
+  await itemDel(id);
+  state.items = state.items.filter(i => i.id !== id);
+}
+
+/* Sichtbare (gefilterte, gesuchte, sortierte) Einträge */
+function normStr(s) {
+  return String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+}
+function sichtbareEintraege() {
+  const q = normStr(state.search.trim());
+  let arr = state.items.slice();
+  if (state.filter !== 'alle') arr = arr.filter(i => i.format === state.filter);
+  if (q) arr = arr.filter(i => normStr(i.interpret + ' ' + i.album).indexOf(q) !== -1);
+  arr.sort((a, b) =>
+    a.interpret.localeCompare(b.interpret, 'de', { sensitivity: 'base' }) ||
+    a.album.localeCompare(b.album, 'de', { sensitivity: 'base' }));
+  return arr;
+}
+/* Interpreten gruppieren (aus den aktuell gefilterten/gesuchten Einträgen) */
+function gruppeInterpreten() {
+  const map = new Map();
+  sichtbareEintraege().forEach(i => {
+    const key = normStr(i.interpret);
+    let g = map.get(key);
+    if (!g) { g = { name: i.interpret, items: [] }; map.set(key, g); }
+    g.items.push(i);
+  });
+  const list = Array.from(map.values());
+  list.sort((a, b) => a.name.localeCompare(b.name, 'de', { sensitivity: 'base' }));
+  return list;
+}
+
+/* ================= Backup (Export/Import als JSON inkl. Covers) ================= */
+function datumsStempel() {
+  const d = new Date();
+  const p = n => String(n).padStart(2, '0');
+  return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + '_' + p(d.getHours()) + p(d.getMinutes());
+}
+function blobAsDataUrl(blob) {
+  return new Promise((resolve, reject) => {
+    const fr = new FileReader();
+    fr.onload = () => resolve(fr.result);
+    fr.onerror = () => reject(fr.error || new Error('Lesefehler'));
+    fr.readAsDataURL(blob);
+  });
+}
+function dataUrlAsBlob(dataUrl) {
+  const m = String(dataUrl).match(/^data:([^;,]*)?(;base64)?,(.*)$/s);
+  if (!m) return null;
+  const typ = m[1] || 'application/octet-stream';
+  if (m[2]) {
+    const bin = atob(m[3]);
+    const arr = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+    return new Blob([arr], { type: typ });
+  }
+  return new Blob([new TextEncoder().encode(decodeURIComponent(m[3]))], { type: typ });
+}
+async function backupExportieren() {
+  const eintraege = state.items.slice();
+  const covers = {};
+  for (const it of eintraege) {
+    if (it.coverId) {
+      const rec = await coverGet(it.coverId).catch(() => null);
+      if (rec && rec.blob) covers[it.coverId] = await blobAsDataUrl(rec.blob);
+    }
+  }
+  const daten = { format: 'plattensammlung-backup', version: 1, erstelltAm: new Date().toISOString(), eintraege: eintraege, covers: covers };
+  const blob = new Blob([JSON.stringify(daten)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = 'plattensammlung-backup-' + datumsStempel() + '.json';
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 5000);
+}
+async function backupImportieren(datei) {
+  let daten;
+  try {
+    daten = JSON.parse(await datei.text());
+  } catch (e) {
+    alert('Diese Datei ist kein gültiges JSON-Backup.');
+    return;
+  }
+  if (!daten || daten.format !== 'plattensammlung-backup' || !Array.isArray(daten.eintraege)) {
+    alert('Unbekanntes Backup-Format (erwartet: „plattensammlung-backup“ mit Einträgen).');
+    return;
+  }
+  const ok = window.confirm('Das Backup enthält ' + daten.eintraege.length + ' Einträge.\nDie aktuelle Sammlung wird dadurch ersetzt. Fortfahren?');
+  if (!ok) return;
+  try {
+    const coversQuell = daten.covers && typeof daten.covers === 'object' ? daten.covers : {};
+    const coverIds = new Set();
+    for (const cid of Object.keys(coversQuell)) {
+      const blob = dataUrlAsBlob(coversQuell[cid]);
+      if (blob) {
+        await coverPut({ id: cid, blob: blob });
+        coverIds.add(cid);
+      }
+    }
+    const altItems = state.items.slice();
+    const altCovers = new Set(altItems.map(i => i.coverId).filter(Boolean));
+    for (const it of altItems) await itemDel(it.id);
+    for (const cid of altCovers) if (!coverIds.has(cid)) await coverDel(cid).catch(() => {});
+    const neu = [];
+    for (const e of daten.eintraege) {
+      if (!e) continue;
+      const interpret = String(e.interpret || '').trim();
+      const album = String(e.album || '').trim();
+      if (!interpret || !album) continue;
+      const z = {
+        id: (typeof e.id === 'string' && e.id) ? e.id : uid(),
+        interpret: interpret,
+        album: album,
+        format: e.format === 'cd' ? 'cd' : 'vinyl',
+        createdAt: (typeof e.createdAt === 'number' && e.createdAt > 0) ? e.createdAt : Date.now()
+      };
+      if (typeof e.coverId === 'string' && e.coverId && coverIds.has(e.coverId)) z.coverId = e.coverId;
+      await itemPut(z);
+      neu.push(z);
+    }
+    state.items = neu;
+    render();
+  } catch (err) {
+    alert('Import fehlgeschlagen: ' + ((err && err.message) || err));
+  }
+}
+
+/* ================= HTML-Aufbau ================= */
+/* Sonne & Mond als schlichte Piktogramme im Material-Stil (SVG statt Emoji) */
+const sonnePikto = '<svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 7c-2.76 0-5 2.24-5 5s2.24 5 5 5 5-2.24 5-5-2.24-5-5-5zM2 13h2c.55 0 1-.45 1-1s-.45-1-1-1H2c-.55 0-1 .45-1 1s.45 1 1 1zm18 0h2c.55 0 1-.45 1-1s-.45-1-1-1h-2c-.55 0-1 .45-1 1s.45 1 1 1zM11 2v2c0 .55.45 1 1 1s1-.45 1-1V2c0-.55-.45-1-1-1s-1 .45-1 1zm0 18v2c0 .55.45 1 1 1s1-.45 1-1v-2c0-.55-.45-1-1-1s-1 .45-1 1zM5.99 4.58a.996.996 0 0 0-1.41 0 .996.996 0 0 0 0 1.41l1.06 1.06c.39.39 1.03.39 1.41 0s.39-1.03 0-1.41L5.99 4.58zm12.37 12.37a.996.996 0 0 0-1.41 0 .996.996 0 0 0 0 1.41l1.06 1.06c.39.39 1.03.39 1.41 0a.996.996 0 0 0 0-1.41l-1.06-1.06zm1.06-10.96a.996.996 0 0 0 0-1.41.996.996 0 0 0-1.41 0l-1.06 1.06c-.39.39-.39 1.03 0 1.41s1.03.39 1.41 0l1.06-1.06zM7.05 18.36a.996.996 0 0 0 0-1.41.996.996 0 0 0-1.41 0l-1.06 1.06c-.39.39-.39 1.03 0 1.41s1.03.39 1.41 0l1.06-1.06z"/></svg>';
+const mondPikto = '<svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 3a9 9 0 1 0 9 9c0-.46-.04-.92-.1-1.36a5.389 5.389 0 0 1-4.4 2.26 5.403 5.403 0 0 1-3.14-9.8c-.44-.06-.9-.1-1.36-.1z"/></svg>';
+function themeIkon() { return document.documentElement.dataset.theme === 'dunkel' ? sonnePikto : mondPikto; }
+const DL_PIKTO = '<svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"/></svg>';
+const UL_PIKTO = '<svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M9 15h6v-6h4l-7-7-7 7h4v6zM5 18v2h14v-2H5z"/></svg>';
+function topbarHtml(titel, opts) {
+  opts = opts || {};
+  const btns = [];
+  if (opts.zurueck) btns.push('<a class="icon-btn" href="#/" data-zurueck aria-label="Zurück" title="Zurück">←</a>');
+  if (opts.neu) btns.push('<a class="icon-btn" href="#/neu" aria-label="Neuer Eintrag" title="Neuer Eintrag">＋</a>');
+  if (opts.export) btns.push('<a class="icon-btn" id="export-knopf" href="#" aria-label="Backup exportieren" title="Backup exportieren">' + DL_PIKTO + '</a>');
+  if (opts.import) btns.push('<a class="icon-btn" id="import-knopf" href="#" aria-label="Backup importieren" title="Backup importieren">' + UL_PIKTO + '</a>');
+  btns.push('<button class="icon-btn" id="theme-toggle" type="button" aria-label="Hell-/Dunkelmodus wechseln">' + themeIkon() + '</button>');
+  return '<header class="topbar"><h1>' + esc(titel) + '</h1><div class="t-actions">' + btns.join('') + '</div></header>';
+}
+/* Eine Karussell-Karte pro Interpret (mit Anzahl der Alben im aktuellen Umfang) */
+function interpretHtml(g) {
+  const formate = new Set(g.items.map(i => i.format));
+  const abzeichen = [];
+  if (formate.has('vinyl')) abzeichen.push('<span class="badge vinyl">Vinyl</span>');
+  if (formate.has('cd')) abzeichen.push('<span class="badge cd">CD</span>');
+  const initiale = esc((g.name.trim().charAt(0) || '?').toUpperCase());
+  const karoCover = (g.items.find(i => i.coverId) || {}).coverId || '';
+  return '<a class="karo-a" href="#/interpret/' + encodeURIComponent(g.name) + '">'
+    + '<span class="kcover" data-cover="' + esc(karoCover) + '"><span class="mono">' + initiale + '</span></span>'
+    + '<span class="kname">' + esc(g.name) + '</span>'
+    + '<span class="kmeta">' + fmtAlben(g.items.length) + '</span>'
+    + '<span class="kbadges">' + abzeichen.join('') + '</span></a>';
+}
+function karussellHtml(gruppen) {
+  return '<div class="karo" id="karo" aria-label="Interpreten">' + gruppen.map(interpretHtml).join('') + '</div>';
+}
+function albenZeileHtml(item) {
+  const initiale = esc((item.album.trim().charAt(0) || '?').toUpperCase());
+  return '<a class="albrow" href="#/eintrag/' + encodeURIComponent(item.id) + '">'
+    + '<span class="thumb" data-cover="' + esc(item.coverId || '') + '"><span class="mono-s">' + initiale + '</span></span>'
+    + '<span class="albtxt"><span class="albtitel">' + esc(item.album) + '</span></span>'
+    + '<span class="badge ' + formatCls(item.format) + '">' + formatLabel(item.format) + '</span></a>';
+}
+function interpretAnsichtHtml(name) {
+  const alvo = sichtbareEintraege().filter(i => normStr(i.interpret) === normStr(name));
+  if (alvo.length === 0)
+    return topbarHtml(name, { zurueck: true })
+      + '<div class="empty"><p>Für diese Suche bzw. diesen Filter gibt es keine Alben.</p><a class="btn primary" href="#/" data-zurueck>Zur Übersicht</a></div>';
+  return topbarHtml(name, { zurueck: true })
+    + '<p class="count">' + fmtAlben(alvo.length) + '</p>'
+    + '<nav class="albliste" aria-label="Alben">' + alvo.map(albenZeileHtml).join('') + '</nav>';
+}
+function leerHtml(nichtsGespeichert) {
+  if (nichtsGespeichert)
+    return '<div class="empty"><span class="big">' + discSvg('ph', 88) + '</span><p>Noch keine Einträge in deiner Sammlung.</p><a class="btn primary" href="#/neu">Ersten Eintrag anlegen</a></div>';
+  return '<div class="empty"><span class="big">' + discSvg('ph', 88) + '</span><p>Nichts gefunden.<br>Suche oder Filter anpassen.</p></div>';
+}
+function listeHtml() {
+  const grp = gruppeInterpreten();
+  const gesamt = state.items.length;
+  let inhalt;
+  if (gesamt === 0) inhalt = leerHtml(true);
+  else if (grp.length === 0) inhalt = leerHtml(false);
+  else inhalt = karussellHtml(grp);
+  const albImUmfang = grp.reduce(function (s, g) { return s + g.items.length; }, 0);
+  const count = gesamt > 0
+    ? '<p class="count">' + (grp.length === 1 ? '1 Interpret' : grp.length + ' Interpreten') + ' · ' + fmtAlben(albImUmfang) + '</p>'
+    : '';
+  return topbarHtml('Plattensammlung', { neu: true, export: true, import: true })
+    + '<div class="toolbar">'
+    + '<div class="searchwrap' + (state.search ? ' has-value' : '') + '">'
+    + '<span class="mag">' + sucheIco + '</span>'
+    + '<input id="suche" type="search" inputmode="search" placeholder="Interpret oder Album suchen …" aria-label="Suche" value="' + esc(state.search) + '">'
+    + '<button type="button" class="clr" id="suchen-leeren" aria-label="Suche leeren">✕</button>'
+    + '</div>'
+    + '<div class="chips" role="group" aria-label="Filter nach Format">'
+    + '<button type="button" class="chip" data-filter="alle" aria-pressed="' + (state.filter === 'alle') + '">Alle</button>'
+    + '<button type="button" class="chip" data-filter="vinyl" aria-pressed="' + (state.filter === 'vinyl') + '">Vinyl</button>'
+    + '<button type="button" class="chip" data-filter="cd" aria-pressed="' + (state.filter === 'cd') + '">CD</button>'
+    + '</div></div>'
+    + '<input type="file" id="import-eingang" accept=".json,application/json" hidden>'
+    + count + inhalt;
+}
+function detailHtml(id) {
+  const item = findeItem(id);
+  if (!item)
+    return '<div class="empty"><p>Dieser Eintrag wurde bereits gelöscht.</p><a class="btn primary" href="#/" data-zurueck>Zur Übersicht</a></div>';
+  return topbarHtml(formatLabel(item.format), { zurueck: true })
+    + '<div class="detail">'
+    + '<div class="cover-hero" data-cover="' + esc(item.coverId || '') + '"><span>' + discSvg('ph', 110) + '</span></div>'
+    + '<div><h2>' + esc(item.interpret) + '</h2><p class="sub">' + esc(item.album) + '</p></div>'
+    + '<div class="meta-row"><span class="badge ' + formatCls(item.format) + '">' + formatLabel(item.format) + '</span>'
+    + '<span>Hinzugefügt am ' + fmtDatum(item.createdAt) + '</span></div>'
+    + '<div class="actions">'
+    + '<a class="btn primary" href="#/bearbeiten/' + encodeURIComponent(id) + '">Bearbeiten</a>'
+    + '<button class="btn danger" id="loeschen" type="button">Löschen</button>'
+    + '</div></div>';
+}
+function formularHtml(mode, id) {
+  const item = mode === 'edit' ? findeItem(id) : null;
+  if (mode === 'edit' && !item)
+    return '<div class="empty"><p>Eintrag nicht gefunden.</p><a class="btn primary" href="#/" data-zurueck>Zur Übersicht</a></div>';
+  const fmt = item && item.format === 'cd' ? 'cd' : 'vinyl';
+  return topbarHtml(mode === 'edit' ? 'Eintrag bearbeiten' : 'Neuer Eintrag', { zurueck: true })
+    + '<form class="form" id="eintrags-formular">'
+    + '<div class="field"><label for="f-interpret">Interpret <span class="req">*</span></label>'
+    + '<input id="f-interpret" type="text" name="interpret" required maxlength="80" autocomplete="off" spellcheck="false" placeholder="z. B. Miles Davis" value="' + (item ? esc(item.interpret) : '') + '"></div>'
+    + '<div class="field"><label for="f-album">Album <span class="req">*</span></label>'
+    + '<input id="f-album" type="text" name="album" required maxlength="120" autocomplete="off" spellcheck="false" placeholder="z. B. Kind of Blue" value="' + (item ? esc(item.album) : '') + '"></div>'
+    + '<div class="field"><label>Format</label><div class="format-pick" role="radiogroup" aria-label="Format">'
+    + '<button type="button" class="fmt" role="radio" data-format="vinyl" aria-checked="' + (fmt === 'vinyl') + '">' + discSvg('vinyl', 36) + '<span>Vinyl</span></button>'
+    + '<button type="button" class="fmt" role="radio" data-format="cd" aria-checked="' + (fmt === 'cd') + '">' + discSvg('cd', 36) + '<span>CD</span></button>'
+    + '</div><input type="hidden" id="f-format" name="format" value="' + fmt + '"></div>'
+    + deckBereichHtml(item)
+    + '<div class="form-actions">'
+    + '<button type="submit" class="btn primary">' + (mode === 'edit' ? 'Speichern' : 'Eintrag anlegen') + '</button>'
+    + '<button type="button" class="btn ghost" id="abbrechen">Abbrechen</button>'
+    + '</div></form>';
+}
+/* ===== Cover-Bereich im Formular ===== */
+function deckVorschauHtml(item) {
+  if (deckPuffer)
+    return '<span class="deck-vor"><img alt="" src="' + deckPuffer.url + '"></span>';
+  const cid = item ? (item.coverId || '') : '';
+  return '<span class="deck-vor" data-cover="' + esc(cid) + '">' + (cid ? '' : discSvg('ph', 40)) + '</span>';
+}
+function deckBereichHtml(item) {
+  let rechts;
+  if (deckSuche) {
+    const head = '<div class="deck-suche-head"><span class="t">iTunes-Suche: „' + esc(deckSuche.query) + '“</span>'
+      + '<button type="button" class="deck-x" id="deck-abbruch" aria-label="Suche schließen">✕</button></div>';
+    if (deckSuche.status === 'laedt')
+      rechts = '<div class="deck-suche">' + head + '<p class="deck-status"><span class="spinner"></span><br>Wird im iTunes-Store gesucht …</p></div>';
+    else if (deckSuche.status === 'bild')
+      rechts = '<div class="deck-suche">' + head + '<p class="deck-status"><span class="spinner"></span><br>Deckblatt wird gespeichert …</p></div>';
+    else if (deckSuche.status === 'leer')
+      rechts = '<div class="deck-suche">' + head + '<p class="deck-status">Keine Treffer gefunden.</p></div>';
+    else if (deckSuche.status === 'fehler')
+      rechts = '<div class="deck-suche">' + head
+        + '<p class="deck-status">' + esc(deckSuche.meldung || 'Die Suche ist fehlgeschlagen.') + '</p>'
+        + '<div class="deck-nach"><button type="button" class="btn ghost" id="deck-wiederholen">Nochmal versuchen</button></div></div>';
+    else
+      rechts = '<div class="deck-suche">' + head + deckSuche.treffer.map((t, i) =>
+        '<button type="button" class="deck-treffer" data-ti="' + i + '">'
+        + '<img alt="" loading="lazy" src="' + esc(t.artworkUrl100) + '">'
+        + '<span class="dtxt"><span class="tt">' + esc(t.collectionName) + '</span><span class="ta">' + esc(t.artistName) + '</span></span>'
+        + '</button>').join('') + '</div>';
+  } else {
+    rechts = '<div class="deck-handlungen">'
+      + '<button type="button" class="btn ghost" id="deck-suchen">Cover suchen</button>'
+      + '<button type="button" class="btn ghost" id="deck-foto">Foto machen</button>'
+      + '<button type="button" class="btn ghost" id="deck-galerie">Galerie</button>'
+      + (item && item.coverId && !deckEntfernen ? '<button type="button" class="btn danger" id="deck-entfernen">Entfernen</button>' : '')
+      + '</div>';
+  }
+  return '<div class="field"><label>Cover</label><div class="deck-box">' + deckVorschauHtml(item)
+    + '<div class="deck-rechts">' + rechts + '</div></div>'
+    + '<input type="file" id="foto-eingang" accept="image/*" capture="environment" hidden>'
+    + '<input type="file" id="galerie-eingang" accept="image/*" hidden>';
+}
+async function starteCoverSuche() {
+  const interpEl = $('#f-interpret');
+  const albEl = $('#f-album');
+  const query = [interpEl ? interpEl.value.trim() : '', albEl ? albEl.value.trim() : ''].filter(Boolean).join(' ');
+  if (!query) {
+    alert('Bitte gib zuerst einen Interpreten oder einen Albumtitel ein.');
+    return;
+  }
+  deckSuche = { status: 'laedt', query: query };
+  render();
+  try {
+    const treffer = await itunesSuche(query);
+    if (deckSuche && deckSuche.status === 'laedt') {
+      deckSuche = treffer.length
+        ? { status: 'treffer', query: query, treffer: treffer }
+        : { status: 'leer', query: query };
+      render();
+    }
+  } catch (err) {
+    if (deckSuche && deckSuche.status === 'laedt') {
+      deckSuche = { status: 'fehler', query: query, meldung: (err && err.message) || String(err) };
+      render();
+    }
+  }
+}
+async function waehleTreffer(idx) {
+  if (!deckSuche || !deckSuche.treffer) return;
+  const t = deckSuche.treffer[idx];
+  if (!t || !t.artworkUrl100) return;
+  const gross = t.artworkUrl100.replace('100x100bb', '600x600bb');
+  const vorherQuery = deckSuche.query;
+  deckSuche = { status: 'bild', query: vorherQuery };
+  render();
+  try {
+    const blob = await ladeBildAlsBlob(gross);
+    if (deckSuche && deckSuche.status === 'bild') {
+      deckPuffer = { coverId: uid(), blob: blob, url: URL.createObjectURL(blob), quelle: 'itunes' };
+      deckEntfernen = false;
+      deckSuche = null;
+      render();
+    }
+  } catch (err) {
+    if (deckSuche && deckSuche.status === 'bild') {
+      deckSuche = { status: 'fehler', query: vorherQuery, meldung: 'Das Deckblatt ließ sich nicht speichern (Netzwerk). Alternativ: Foto machen.' };
+      render();
+    }
+  }
+}
+
+/* ================= Routing & Rendering ================= */
+function parseHash() {
+  const h = location.hash || '#/';
+  if (h === '#/' || h === '#') return { view: 'liste' };
+  if (h === '#/neu') return { view: 'formular', mode: 'neu' };
+  if (h.indexOf('#/interpret/') === 0) {
+    const name = decodeURIComponent(h.substring('#/interpret/'.length));
+    return name ? { view: 'interpret', name: name } : { view: 'liste' };
+  }
+  const m = h.match(/^#\/(eintrag|bearbeiten)\/([\w-]+)$/);
+  if (m) return m[1] === 'eintrag' ? { view: 'detail', id: m[2] } : { view: 'formular', mode: 'edit', id: m[2] };
+  return { view: 'liste' };
+}
+let letzterRoutKey = null;
+function routKey(r) { return r.view + '|' + (r.id || '') + '|' + (r.mode || '') + '|' + (r.name || ''); }
+let karoScroll = null;
+let letzteView = null;
+function render(preserveId) {
+  const route = parseHash();
+  const key = routKey(route);
+  const routeGeaendert = key !== letzterRoutKey;
+  letzterRoutKey = key;
+  /* Karussell-Position merken, bevor die Übersicht verschwindet */
+  if (letzteView === 'liste' && route.view !== 'liste') {
+    const altK = document.getElementById('karo');
+    if (altK) karoScroll = altK.scrollLeft;
+  }
+  let html;
+  if (route.view === 'detail') html = detailHtml(route.id);
+  else if (route.view === 'formular') html = formularHtml(route.mode, route.id);
+  else if (route.view === 'interpret') html = interpretAnsichtHtml(route.name);
+  else html = listeHtml();
+  const app = $('#app');
+  app.innerHTML = html;
+  if (routeGeaendert) window.scrollTo(0, 0);
+  wireRoute(route);
+  /* Karussell: gespeicherte Stelle wiederherstellen, sonst erstes Element zentrieren */
+  if (route.view === 'liste') {
+    const k = document.getElementById('karo');
+    if (k) {
+      if (typeof karoScroll === 'number') {
+        const ziel = karoScroll;
+        karoScroll = null;
+        requestAnimationFrame(() => { k.scrollLeft = ziel; });
+      } else {
+        requestAnimationFrame(() => {
+          const erste = k.querySelector('.karo-a');
+          if (erste) {
+            const kr = k.getBoundingClientRect();
+            const er = erste.getBoundingClientRect();
+            k.scrollLeft += (er.left - kr.left) - (kr.width - er.width) / 2;
+          }
+        });
+      }
+    }
+  }
+  letzteView = route.view;
+  if (preserveId) {
+    const el = document.getElementById(preserveId);
+    if (el && document.activeElement !== el) {
+      el.focus({ preventScroll: true });
+      try { el.setSelectionRange(el.value.length, el.value.length); } catch (e) { /* egal */ }
+    }
+  }
+}
+function wireRoute(route) {
+  const tt = $('#theme-toggle');
+  if (tt) tt.addEventListener('click', toggleTheme);
+  document.querySelectorAll('[data-zurueck]').forEach(a => a.addEventListener('click', e => { e.preventDefault(); zurueck(); }));
+  if (route.view === 'liste') wireListe();
+  else if (route.view === 'detail') wireDetail(route.id);
+  else if (route.view === 'formular') wireFormular(route);
+  beobachteDeckbilder();
+}
+function wireListe() {
+  const suche = $('#suche');
+  suche.addEventListener('input', () => { state.search = suche.value; render('suche'); });
+  const clr = $('#suchen-leeren');
+  if (clr) clr.addEventListener('click', () => { state.search = ''; render('suche'); });
+  document.querySelectorAll('.chip').forEach(c => c.addEventListener('click', () => {
+    if (state.filter === c.dataset.filter) return;
+    state.filter = c.dataset.filter;
+    render();
+  }));
+  const ex = $('#export-knopf');
+  if (ex) ex.addEventListener('click', e => {
+    e.preventDefault();
+    ex.disabled = true;
+    ex.innerHTML = '<span class="spinner"></span>';
+    backupExportieren().catch(err => alert('Export fehlgeschlagen: ' + ((err && err.message) || err)))
+      .finally(() => render());
+  });
+  const imp = $('#import-knopf');
+  if (imp) imp.addEventListener('click', e => {
+    e.preventDefault();
+    const ei = $('#import-eingang');
+    if (ei) ei.click();
+  });
+  const ie = $('#import-eingang');
+  if (ie) ie.addEventListener('change', () => {
+    const datei = ie.files && ie.files[0];
+    ie.value = '';
+    if (datei) backupImportieren(datei).catch(err => alert('Import fehlgeschlagen: ' + ((err && err.message) || err)));
+  });
+}
+function wireDetail(id) {
+  const del = $('#loeschen');
+  if (!del) return;
+  del.addEventListener('click', async () => {
+    const item = findeItem(id);
+    if (!item) return;
+    const ok = window.confirm('„' + item.album + '“ von ' + item.interpret + '\nwirklich löschen? Der Eintrag wird dauerhaft entfernt.');
+    if (!ok) return;
+    try {
+      await loescheEintrag(id);
+      location.replace('#/');
+    } catch (err) {
+      alert('Löschen fehlgeschlagen: ' + ((err && err.message) || err));
+    }
+  });
+}
+function wireFormular(route) {
+  const form = $('#eintrags-formular');
+  if (!form) return;
+  document.querySelectorAll('.fmt').forEach(b => b.addEventListener('click', () => {
+    document.querySelectorAll('.fmt').forEach(x => x.setAttribute('aria-checked', x === b ? 'true' : 'false'));
+    const hf = $('#f-format');
+    if (hf) hf.value = b.dataset.format;
+  }));
+  $('#abbrechen').addEventListener('click', () => zurueck());
+  const dSuchen = $('#deck-suchen');
+  if (dSuchen) dSuchen.addEventListener('click', () => starteCoverSuche());
+  const dFoto = $('#deck-foto');
+  if (dFoto) dFoto.addEventListener('click', () => { const el = $('#foto-eingang'); if (el) el.click(); });
+  const dGalerie = $('#deck-galerie');
+  if (dGalerie) dGalerie.addEventListener('click', () => { const el = $('#galerie-eingang'); if (el) el.click(); });
+  const dEntfernen = $('#deck-entfernen');
+  if (dEntfernen) dEntfernen.addEventListener('click', () => { deckEntfernen = true; render(); });
+  const dAbbruch = $('#deck-abbruch');
+  if (dAbbruch) dAbbruch.addEventListener('click', () => { deckSuche = null; render(); });
+  const dWieder = $('#deck-wiederholen');
+  if (dWieder) dWieder.addEventListener('click', () => starteCoverSuche());
+  document.querySelectorAll('.deck-treffer').forEach(b => b.addEventListener('click', () => waehleTreffer(Number(b.dataset.ti))));
+  const fe = $('#foto-eingang');
+  if (fe) fe.addEventListener('change', async () => {
+    const f = fe.files && fe.files[0];
+    fe.value = '';
+    if (!f) return;
+    try {
+      const blob = await verarbeiteFoto(f);
+      if (deckPuffer && deckPuffer.url) URL.revokeObjectURL(deckPuffer.url);
+      deckPuffer = { coverId: uid(), blob: blob, url: URL.createObjectURL(blob), quelle: 'foto' };
+      deckEntfernen = false;
+      render();
+    } catch (err) { alert('Foto konnte nicht verarbeitet werden: ' + ((err && err.message) || err)); }
+  });
+  const ge = $('#galerie-eingang');
+  if (ge) ge.addEventListener('change', async () => {
+    const f = ge.files && ge.files[0];
+    ge.value = '';
+    if (!f) return;
+    try {
+      const blob = await verarbeiteFoto(f);
+      if (deckPuffer && deckPuffer.url) URL.revokeObjectURL(deckPuffer.url);
+      deckPuffer = { coverId: uid(), blob: blob, url: URL.createObjectURL(blob), quelle: 'galerie' };
+      deckEntfernen = false;
+      render();
+    } catch (err) { alert('Bild konnte nicht verarbeitet werden: ' + ((err && err.message) || err)); }
+  });
+  form.addEventListener('submit', async ev => {
+    ev.preventDefault();
+    const fd = new FormData(form);
+    const interpret = String(fd.get('interpret') || '').trim();
+    const album = String(fd.get('album') || '').trim();
+    const format = String(fd.get('format') || '');
+    if (!interpret || !album || !FORMATE[format]) return;
+    const altItem = route.mode === 'edit' ? findeItem(route.id) : null;
+    let coverId;
+    if (deckEntfernen) coverId = null;
+    else if (deckPuffer) {
+      try { await coverPut({ id: deckPuffer.coverId, blob: deckPuffer.blob }); coverId = deckPuffer.coverId; }
+      catch (cerr) { alert('Das Cover ließ sich nicht speichern: ' + ((cerr && cerr.message) || cerr)); return; }
+    }
+    try {
+      await speichereEintrag({ id: route.mode === 'edit' ? route.id : undefined, interpret: interpret, album: album, format: format, coverId: coverId });
+      if (altItem && altItem.coverId && (!coverId || altItem.coverId !== coverId)) coverDel(altItem.coverId).catch(() => {});
+      zurueck();
+    } catch (err) {
+      alert('Speichern fehlgeschlagen: ' + ((err && err.message) || err));
+    }
+  });
+  if (route.mode === 'neu') {
+    const fi = $('#f-interpret');
+    if (fi) fi.focus();
+  }
+}
+
+/* ================= Navigation & Theme ================= */
+function zurueck() {
+  if (window.history.length > 1) history.back();
+  else location.replace('#/');
+}
+function toggleTheme() {
+  const neu = document.documentElement.dataset.theme === 'dunkel' ? 'hell' : 'dunkel';
+  document.documentElement.dataset.theme = neu;
+  try { localStorage.setItem('ps_theme', neu); } catch (e) { /* egal */ }
+  const b = $('#theme-toggle');
+  if (b) b.innerHTML = themeIkon();
+}
+
+/* ================= Start ================= */
+async function init() {
+  try {
+    if (navigator.storage && typeof navigator.storage.persist === 'function') {
+      /* Zeitbegrenzt, damit der App-Start unter keinen Umständen hängen bleibt */
+      await Promise.race([navigator.storage.persist(), new Promise(function (r) { setTimeout(r, 3000); })]);
+    }
+  } catch (e) { /* nicht kritisch */ }
+  try {
+    await db();
+    state.items = await itemsAll();
+    state.ready = true;
+  } catch (err) {
+    document.getElementById('app').innerHTML =
+      '<div class="errorbox"><strong>Datenbank-Fehler:</strong><br>' + esc((err && err.message) || err) +
+      '<br><br>Bitte die Seite neu laden. Im Privatmodus kann der Speicher eingeschränkt sein.</div>';
+    return;
+  }
+  render();
+}
+window.addEventListener('hashchange', () => { if (state.ready) render(); });
+init();
+</script>
+<script>
+/* Service Worker für die Offline-Funktion (ist nur bei http/https registrierbar) */
+if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+  window.addEventListener('load', function () {
+    navigator.serviceWorker.register('sw.js').catch(function () { /* Offline-Komfortfunktion, kein Fehler */ });
+  });
+}
+</script>
+</body>
+</html>
